@@ -84,8 +84,11 @@ def _shell_syntax_violations(text: str, label: str) -> list[str]:
             if interp is None:
                 continue  # custom shell; cannot check portably
             try:
+                # A non-zero exit is the syntax error this scan reports, not a
+                # crash; it is appended as a violation below.
                 r = subprocess.run([interp, "-n"], input=run,
-                                   capture_output=True, text=True, timeout=20)
+                                   capture_output=True, text=True, timeout=20,
+                                   check=False)
             except (OSError, subprocess.SubprocessError) as e:
                 out.append(f"{label}: job '{jname}' step {idx}: could not check "
                            f"shell syntax ({e})")

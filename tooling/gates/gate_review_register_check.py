@@ -248,7 +248,9 @@ EXPECTED = {
 
 
 def _run(cmd: list[str]) -> tuple[int, str]:
-    r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+    # Callers inspect the exit code and fail the gate on non-zero, so keep the
+    # process failure as data rather than an exception.
+    r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, check=False)
     return r.returncode, (r.stdout + r.stderr)
 
 

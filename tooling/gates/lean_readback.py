@@ -50,8 +50,14 @@ def extract_type(module: str, decl: str, lean_dir: Path) -> str:
         checker = Path(f.name)
     try:
         cmd = ["lake", "env", "lean", str(checker)]
-        proc = subprocess.run(cmd, cwd=str(lean_dir), capture_output=True,
-                              text=True, timeout=420)
+        try:
+            proc = subprocess.run(cmd, cwd=str(lean_dir), capture_output=True,
+                                  text=True, timeout=420, check=True)
+        except subprocess.CalledProcessError as e:
+            detail = ((e.stdout or "") + (e.stderr or ""))[-2000:]
+            raise RuntimeError(
+                f"lean exited {e.returncode} extracting {decl}; no type can be "
+                f"trusted:\n{detail}") from e
         out = (proc.stdout or "") + (proc.stderr or "")
         # Lean prints:  <decl> <params> : <type>   (possibly across MULTIPLE
         # lines — parameterized theorems print the proposition body indented
@@ -108,9 +114,14 @@ def extract_body(module: str, decl: str, lean_dir: Path) -> str:
         f.write(src)
         checker = Path(f.name)
     try:
-        proc = subprocess.run(["lake", "env", "lean", str(checker)],
-                              cwd=str(lean_dir), capture_output=True,
-                              text=True, timeout=420)
+        try:
+            proc = subprocess.run(["lake", "env", "lean", str(checker)],
+                                  cwd=str(lean_dir), capture_output=True,
+                                  text=True, timeout=420, check=True)
+        except subprocess.CalledProcessError as e:
+            detail = ((e.stdout or "") + (e.stderr or ""))[-2000:]
+            raise RuntimeError(
+                f"lean exited {e.returncode} printing {decl}:\n{detail}") from e
         out = (proc.stdout or "") + (proc.stderr or "")
     finally:
         checker.unlink(missing_ok=True)

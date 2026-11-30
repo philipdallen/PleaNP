@@ -49,9 +49,11 @@ def _run_lean(lean_dir: Path, src: str, timeout: int = 420) -> tuple[int, str]:
         f.write(src)
         checker = Path(f.name)
     try:
+        # A non-zero exit is the expected "not proved" signal; every caller
+        # turns it into a failing verdict, so do not raise here.
         proc = subprocess.run(["lake", "env", "lean", str(checker)],
                               cwd=str(lean_dir), capture_output=True,
-                              text=True, timeout=timeout)
+                              text=True, timeout=timeout, check=False)
         out = (proc.stdout or "") + (proc.stderr or "")
         return proc.returncode, out
     finally:
