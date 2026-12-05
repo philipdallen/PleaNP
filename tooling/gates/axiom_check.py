@@ -59,9 +59,13 @@ def run_check(imports: list[str], theorems: list[str], lean_dir: Path) -> list[s
         cmd = ["lake", "env", "lean", str(checker)]
         try:
             proc = subprocess.run(cmd, cwd=str(lean_dir), capture_output=True,
-                                  text=True, timeout=420)
+                                  text=True, timeout=420, check=True)
         except subprocess.TimeoutExpired:
             return [f"TIMEOUT running lean on {checker.name}"]
+        except subprocess.CalledProcessError as e:
+            detail = ((e.stdout or "") + (e.stderr or ""))[-2000:]
+            return [f"lean exited {e.returncode} on {checker.name}; the axiom "
+                    f"report is untrustworthy:\n{detail}"]
         out = (proc.stdout or "") + (proc.stderr or "")
 
         if "sorryAx" in out:

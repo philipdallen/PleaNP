@@ -28,6 +28,7 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from subprocess import CalledProcessError
 
 ROOT = Path(__file__).resolve().parents[2]
 CHURN = ROOT / "churn"
@@ -81,17 +82,26 @@ def run_campaign(slug: str, lean_dir: Path, mine: bool,
             "--lean-dir", str(lean_dir.resolve())]
     if lemmas.exists():
         args += ["--lemmas", str(lemmas)]
-    r = subprocess.run(args, capture_output=True, text=True, cwd=str(ROOT))
-    if r.returncode != 0:
-        detail = (r.stdout or "") + (r.stderr or "")
-        return {"slug": slug, "error": detail[-500:], "renderings": 0,
+    try:
+        subprocess.run(args, capture_output=True, text=True,
+                       cwd=str(ROOT), check=True)
+    except CalledProcessError as e:
+        detail = ((e.stdout or "") + (e.stderr or ""))[-500:]
+        return {"slug": slug, "error": detail, "renderings": 0,
                 "pairs": 0, "equivalent": 0, "disagree": 0,
                 "mined_review_points": 0, "previously_mined": previously_mined,
                 "skipped_mine": not mine}
     if mine:
-        subprocess.run(
-            [sys.executable, str(MULTI), "mine", slug],
-            capture_output=True, text=True, cwd=str(ROOT))
+        try:
+            subprocess.run(
+                [sys.executable, str(MULTI), "mine", slug],
+                capture_output=True, text=True, cwd=str(ROOT), check=True)
+        except CalledProcessError as e:
+            detail = ((e.stdout or "") + (e.stderr or ""))[-500:]
+            return {"slug": slug, "error": detail, "renderings": 0,
+                    "pairs": 0, "equivalent": 0, "disagree": 0,
+                    "mined_review_points": 0, "previously_mined": previously_mined,
+                    "skipped_mine": False}
     m = _load_matrix(slug)
     c = _counts(slug, m)
     return {"slug": slug, **c,
@@ -159,6 +169,12 @@ def main() -> int:
                            r["disagree"], r["mined_review_points"], r["previously_mined"],
                            r["skipped_mine"]])
     print(json.dumps({"totals": summary["totals"]}, indent=2))
+    failed = [r for r in rows if "error" in r]
+    if failed:
+        print(f"corpus campaign FAILED for {len(failed)} slug(s):", file=sys.stderr)
+        for r in failed:
+            print(f"  {r['slug']}: {r['error']}", file=sys.stderr)
+        return 1
     return 0
 
 

@@ -220,6 +220,7 @@ def run_lake(module: str) -> int:
     proc = subprocess.run(
         ["lake", "build", module],
         capture_output=True, text=True,
+        check=False,  # non-zero is reported and turned into exit 1 below
     )
     log = proc.stdout + "\n" + proc.stderr
     if proc.returncode != 0:

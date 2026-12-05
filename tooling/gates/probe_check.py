@@ -61,9 +61,11 @@ def run_probe(lean_dir: Path, module: str, decl: str) -> tuple[int, str]:
         f.write(src)
         checker = Path(f.name)
     try:
+        # The return code IS the probe result; `probe` mode exits non-zero
+        # when it is non-zero, so do not raise here.
         proc = subprocess.run(["lake", "env", "lean", str(checker)],
                               cwd=str(lean_dir), capture_output=True,
-                              text=True, timeout=420)
+                              text=True, timeout=420, check=False)
         out = (proc.stdout or "") + (proc.stderr or "")
         return proc.returncode, out
     finally:
