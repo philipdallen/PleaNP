@@ -61,9 +61,12 @@ def run_probe(lean_dir: Path, module: str, decl: str) -> tuple[int, str]:
         f.write(src)
         checker = Path(f.name)
     try:
+        # check=False is deliberate: run_probe's return code is the probe's
+        # answer, and main() turns a non-zero rc into a gate failure. A broken
+        # toolchain exits non-zero too, so it can never be read as agreement.
         proc = subprocess.run(["lake", "env", "lean", str(checker)],
                               cwd=str(lean_dir), capture_output=True,
-                              text=True, timeout=420)
+                              text=True, timeout=420, check=False)
         out = (proc.stdout or "") + (proc.stderr or "")
         return proc.returncode, out
     finally:

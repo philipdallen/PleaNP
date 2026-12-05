@@ -219,7 +219,7 @@ def run_lake(module: str) -> int:
         src.touch()
     proc = subprocess.run(
         ["lake", "build", module],
-        capture_output=True, text=True,
+        capture_output=True, text=True, check=False,
     )
     log = proc.stdout + "\n" + proc.stderr
     if proc.returncode != 0:

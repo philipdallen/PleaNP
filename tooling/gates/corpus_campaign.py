@@ -71,6 +71,14 @@ def _count_review_points(slug: str) -> int:
     return n
 
 
+def _error_row(slug: str, detail: str, previously_mined: int, mine: bool) -> dict:
+    """Row shape for a campaign whose subprocess driver failed (fail closed)."""
+    return {"slug": slug, "error": detail[-500:], "renderings": 0,
+            "pairs": 0, "equivalent": 0, "disagree": 0,
+            "mined_review_points": 0, "previously_mined": previously_mined,
+            "skipped_mine": not mine}
+
+
 def run_campaign(slug: str, lean_dir: Path, mine: bool,
                   previously_mined: int = 0) -> dict:
 
@@ -81,17 +89,20 @@ def run_campaign(slug: str, lean_dir: Path, mine: bool,
             "--lean-dir", str(lean_dir.resolve())]
     if lemmas.exists():
         args += ["--lemmas", str(lemmas)]
-    r = subprocess.run(args, capture_output=True, text=True, cwd=str(ROOT))
+    r = subprocess.run(args, capture_output=True, text=True, cwd=str(ROOT),
+                       check=False)
     if r.returncode != 0:
         detail = (r.stdout or "") + (r.stderr or "")
-        return {"slug": slug, "error": detail[-500:], "renderings": 0,
-                "pairs": 0, "equivalent": 0, "disagree": 0,
-                "mined_review_points": 0, "previously_mined": previously_mined,
-                "skipped_mine": not mine}
+        return _error_row(slug, detail, previously_mined, mine)
     if mine:
-        subprocess.run(
+        r = subprocess.run(
             [sys.executable, str(MULTI), "mine", slug],
-            capture_output=True, text=True, cwd=str(ROOT))
+            capture_output=True, text=True, cwd=str(ROOT), check=False)
+        if r.returncode != 0:
+            # A failed mine leaves matrix.json stale (or absent), so the row
+            # would otherwise report 0 mined points as if the pass succeeded.
+            detail = (r.stdout or "") + (r.stderr or "")
+            return _error_row(slug, detail, previously_mined, mine)
     m = _load_matrix(slug)
     c = _counts(slug, m)
     return {"slug": slug, **c,
@@ -159,6 +170,15 @@ def main() -> int:
                            r["disagree"], r["mined_review_points"], r["previously_mined"],
                            r["skipped_mine"]])
     print(json.dumps({"totals": summary["totals"]}, indent=2))
+    errors = [r for r in rows if "error" in r]
+    if errors:
+        # An error row means the driver never ran: the summary is incomplete,
+        # so the gate must fail rather than exit 0 on partial evidence.
+        print(f"corpus campaign: {len(errors)} slug(s) failed to run:",
+              file=sys.stderr)
+        for r in errors:
+            print(f"  [ERROR] {r['slug']}: {r['error']}", file=sys.stderr)
+        return 1
     return 0
 
 

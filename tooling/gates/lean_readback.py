@@ -51,8 +51,14 @@ def extract_type(module: str, decl: str, lean_dir: Path) -> str:
     try:
         cmd = ["lake", "env", "lean", str(checker)]
         proc = subprocess.run(cmd, cwd=str(lean_dir), capture_output=True,
-                              text=True, timeout=420)
+                              text=True, timeout=420, check=False)
         out = (proc.stdout or "") + (proc.stderr or "")
+        if proc.returncode != 0:
+            # A failed elaboration yields no type; raising here stops a gate
+            # from rendering (and passing) text scraped out of an error message.
+            raise RuntimeError(
+                f"lean exited {proc.returncode} extracting type of {decl}; "
+                f"output was:\n{out}")
         # Lean prints:  <decl> <params> : <type>   (possibly across MULTIPLE
         # lines — parameterized theorems print the proposition body indented
         # on the next line(s)). Join the signature line with every following
@@ -110,8 +116,15 @@ def extract_body(module: str, decl: str, lean_dir: Path) -> str:
     try:
         proc = subprocess.run(["lake", "env", "lean", str(checker)],
                               cwd=str(lean_dir), capture_output=True,
-                              text=True, timeout=420)
+                              text=True, timeout=420, check=False)
         out = (proc.stdout or "") + (proc.stderr or "")
+        if proc.returncode != 0:
+            # No body was printed. Do not fall back: an error message can echo
+            # the source line, which the scanner below would happily accept as
+            # the body — a false pass for a read-back that never ran.
+            raise RuntimeError(
+                f"lean exited {proc.returncode} extracting body of {decl}; "
+                f"output was:\n{out}")
     finally:
         checker.unlink(missing_ok=True)
     lines = out.splitlines()

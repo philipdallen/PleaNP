@@ -84,8 +84,12 @@ def _shell_syntax_violations(text: str, label: str) -> list[str]:
             if interp is None:
                 continue  # custom shell; cannot check portably
             try:
+                # check=False: a non-zero exit is the finding (the run: block
+                # does not parse), reported as a violation below. A missing
+                # interpreter raises OSError, also reported as a violation.
                 r = subprocess.run([interp, "-n"], input=run,
-                                   capture_output=True, text=True, timeout=20)
+                                   capture_output=True, text=True, timeout=20,
+                                   check=False)
             except (OSError, subprocess.SubprocessError) as e:
                 out.append(f"{label}: job '{jname}' step {idx}: could not check "
                            f"shell syntax ({e})")

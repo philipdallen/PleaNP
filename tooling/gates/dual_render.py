@@ -49,9 +49,13 @@ def _run_lean(lean_dir: Path, src: str, timeout: int = 420) -> tuple[int, str]:
         f.write(src)
         checker = Path(f.name)
     try:
+        # check=False is deliberate: a non-zero exit IS the verdict (Lean
+        # rejected the goal) and is reported as NOT equivalent / BLOCKED. A
+        # broken toolchain also exits non-zero, so it can never be reported as
+        # equivalent.
         proc = subprocess.run(["lake", "env", "lean", str(checker)],
                               cwd=str(lean_dir), capture_output=True,
-                              text=True, timeout=timeout)
+                              text=True, timeout=timeout, check=False)
         out = (proc.stdout or "") + (proc.stderr or "")
         return proc.returncode, out
     finally:

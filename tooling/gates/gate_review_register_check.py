@@ -248,7 +248,10 @@ EXPECTED = {
 
 
 def _run(cmd: list[str]) -> tuple[int, str]:
-    r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+    # check=False: the caller inspects the exit code and fails the gate on a
+    # non-zero one; raising here would replace that message with a traceback.
+    r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True,
+                       check=False)
     return r.returncode, (r.stdout + r.stderr)
 
 
@@ -288,12 +291,18 @@ def check(verbose: bool = False) -> int:
     # 2. REVIEW-item set equality with the register (provenance-keyed).
     actual: set[tuple[str, str, str]] = set()
     for name in ("hygiene", "binder"):
-        _, out = _run(scan_cmds[name])
+        code, out = _run(scan_cmds[name])
+        if code != 0:
+            print(f"FAIL: scan '{name}' exit {code} on re-run (expected 0).\n{out}")
+            return 1
         actual.update(_parse_review_items(name, out))
 
     # vacuity + model must not produce REVIEW items.
     for name in ("vacuity", "model"):
-        _, out = _run(scan_cmds[name])
+        code, out = _run(scan_cmds[name])
+        if code != 0:
+            print(f"FAIL: scan '{name}' exit {code} on re-run (expected 0).\n{out}")
+            return 1
         if "[REVIEW]" in out:
             print(f"FAIL: scan '{name}' unexpectedly produced REVIEW items:\n{out}")
             return 1

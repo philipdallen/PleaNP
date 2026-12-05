@@ -121,8 +121,10 @@ def test_whitespace_reformat_not_drift():
 
 def test_real_repo_in_sync():
     """The actual repo files must be in sync right now."""
+    # check=False: the return code is asserted below (a CalledProcessError
+    # would hide the guard's own diagnostic output).
     r = subprocess.run([sys.executable, str(GUARD)], capture_output=True, text=True,
-                       cwd=str(REPO))
+                       cwd=str(REPO), check=False)
     assert r.returncode == 0, f"real repo lakefiles are out of sync:\n{r.stdout}\n{r.stderr}"
     print("PASS: test_real_repo_in_sync")
 

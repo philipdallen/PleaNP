@@ -59,10 +59,16 @@ def run_check(imports: list[str], theorems: list[str], lean_dir: Path) -> list[s
         cmd = ["lake", "env", "lean", str(checker)]
         try:
             proc = subprocess.run(cmd, cwd=str(lean_dir), capture_output=True,
-                                  text=True, timeout=420)
+                                  text=True, timeout=420, check=False)
         except subprocess.TimeoutExpired:
             return [f"TIMEOUT running lean on {checker.name}"]
         out = (proc.stdout or "") + (proc.stderr or "")
+        if proc.returncode != 0:
+            # No axiom report was produced, so the gate cannot pass: a broken
+            # toolchain must fail closed rather than fall through to the
+            # parser's per-theorem "no axiom report found" path.
+            return [f"lean exited {proc.returncode} on {checker.name} — no axiom "
+                    f"report produced:\n{out[-1500:]}"]
 
         if "sorryAx" in out:
             violations.append("sorryAx found in axiom report — a sorry was smuggled via a meta-program!")
