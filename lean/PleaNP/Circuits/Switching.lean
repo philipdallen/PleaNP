@@ -1,3 +1,13 @@
+import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Algebra.BigOperators.Option
+import Mathlib.Algebra.BigOperators.Ring.Finset
+import Mathlib.Algebra.Order.BigOperators.Ring.Finset
+import Mathlib.Data.Fintype.BigOperators
+import Mathlib.Data.Fintype.Option
+import Mathlib.Data.Fintype.Pi
+import Mathlib.Data.Nat.Choose.Basic
+import Mathlib.Algebra.Order.Field.Rat
+import Mathlib.Tactic.Ring
 import PleaNP.Circuits.Restriction
 
 set_option warningAsError true
@@ -22,7 +32,7 @@ layer**, all zero-sorry:
   depth in the standard sense;
 - `IsRandomRestriction` — a `p`-random restriction stated by its
   *distributional* laws (mass one, and fixed-count distribution
-  `C(n,k) p^k (1-p)^(n-k)`) rather than by the product formula, so Pass 3 can
+  `C(n,k) (1-p)^k p^(n-k)`) rather than by the product formula, so Pass 3 can
   instantiate it with the canonical product measure and discharge the laws;
 - `SwitchingLemmaStatement` / `SwitchingLemmaExists` — Håstad's switching
   lemma frozen as genuine `Prop`s over `dtDepth` and `IsRandomRestriction`.
@@ -70,6 +80,134 @@ structure IsRandomRestriction (n : Nat) (p : ℚ) (μ : Restriction n → ℚ) :
   fixedCount_law : ∀ k : Nat,
     (∑ r : Restriction n, if r.fixedCount = k then μ r else 0)
       = (n.choose k : ℚ) * (1 - p) ^ k * p ^ (n - k)
+
+/-- A coordinate is free with mass `p`, or fixed to either value with mass `(1-p)/2`. -/
+def randomCoordinateMass (p : ℚ) : Option Bool → ℚ
+  | none => p
+  | some _ => (1 - p) / 2
+
+/-- Independent product mass for a random restriction. -/
+def randomRestrictionMass {n : Nat} (p : ℚ) (r : Restriction n) : ℚ :=
+  ∏ i : Fin n, randomCoordinateMass p (r.val i)
+
+lemma randomCoordinateMass_nonneg {p : ℚ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (x : Option Bool) :
+    0 ≤ randomCoordinateMass p x := by
+  cases x with
+  | none => exact hp0
+  | some b => exact div_nonneg (sub_nonneg.mpr hp1) (by norm_num)
+
+lemma randomRestrictionMass_nonneg {n : Nat} {p : ℚ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
+    (r : Restriction n) : 0 ≤ randomRestrictionMass p r := by
+  exact Finset.prod_nonneg fun i _ => randomCoordinateMass_nonneg hp0 hp1 (r.val i)
+
+lemma randomCoordinateMass_sum (p : ℚ) : (∑ x : Option Bool, randomCoordinateMass p x) = 1 := by
+  rw [univ_option, Finset.sum_insertNone]
+  simp [randomCoordinateMass]
+  ring
+
+lemma randomRestrictionMass_sum {n : Nat} (p : ℚ) :
+    (∑ r : Restriction n, randomRestrictionMass p r) = 1 := by
+  let e : Restriction n ≃ (Fin n → Option Bool) :=
+    { toFun := fun r => r.val
+      invFun := fun f => ⟨f⟩
+      left_inv := fun r => by cases r; rfl
+      right_inv := fun _ => rfl }
+  calc
+    (∑ r : Restriction n, randomRestrictionMass p r) =
+        ∑ f : Fin n → Option Bool, ∏ i : Fin n, randomCoordinateMass p (f i) :=
+      Fintype.sum_equiv e _ _ fun _ => rfl
+    _ = ∏ _ : Fin n, ∑ x : Option Bool, randomCoordinateMass p x :=
+      (Fintype.prod_sum (ι := Fin n) (κ := fun _ => Option Bool)
+        (fun _ x => randomCoordinateMass p x)).symm
+    _ = 1 := by simp only [randomCoordinateMass_sum, Finset.prod_const_one]
+
+private def wc {n : ℕ} (r : Fin n → Option Bool) : ℕ :=
+  ∑ i, if (r i).isSome then 1 else 0
+
+private def wt {n : ℕ} (a b : ℚ) (r : Fin n → Option Bool) : ℚ :=
+  ∏ i, if (r i).isSome then b / 2 else a
+
+private def wm (n : ℕ) (a b : ℚ) (k : ℕ) : ℚ :=
+  ∑ r : Fin n → Option Bool, if wc r = k then wt a b r else 0
+
+private lemma wc_cons (n : ℕ) (o : Option Bool) (r : Fin n → Option Bool) :
+    wc (Fin.cons o r) = wc r + (if o.isSome then 1 else 0) := by
+  unfold wc
+  rw [Fin.sum_univ_succ]
+  simp only [Fin.cons_zero, Fin.cons_succ, add_comm]
+
+private lemma wt_cons (n : ℕ) (a b : ℚ) (o : Option Bool) (r : Fin n → Option Bool) :
+    wt a b (Fin.cons o r) = (if o.isSome then b / 2 else a) * wt a b r := by
+  simp [wt, Fin.prod_univ_succ]
+
+private lemma sum_fixed_mul {ι : Type*} [Fintype ι] (c : ι → Prop)
+    [DecidablePred c] (f : ι → ℚ) (w : ℚ) :
+    (∑ r, if c r then w * f r else 0) = w * (∑ r, if c r then f r else 0) := by
+  simp only [Finset.mul_sum, mul_ite, mul_zero]
+
+private theorem split (n : ℕ) (a b : ℚ) (k : ℕ) :
+    wm (n+1) a b k = a * wm n a b k + b * (∑ r : Fin n → Option Bool,
+      if wc r + 1 = k then wt a b r else 0) := by
+  unfold wm
+  let f : (Fin (n+1) → Option Bool) → ℚ := fun r => if wc r = k then wt a b r else 0
+  rw [← Fintype.sum_equiv (Fin.consEquiv (fun _ => Option Bool)) (fun x => f (Fin.cons x.1 x.2)) f
+    (fun _ => rfl), Fintype.sum_prod_type, Fintype.sum_option, Fintype.sum_bool]
+  simp only [f, wc_cons, wt_cons, Option.isSome_none, Option.isSome_some, Bool.false_eq_true,
+    ite_false, ite_true, add_zero, sum_fixed_mul]
+  ring
+
+private theorem wm_binomial (n : ℕ) (a b : ℚ) (k : ℕ) :
+    wm n a b k = (n.choose k : ℚ) * b^k * a^(n-k) := by
+  induction n generalizing k with
+  | zero =>
+      cases k <;> simp [wm, wc, wt]
+  | succ n ih =>
+      rw [split]
+      cases k with
+      | zero =>
+          simp [ih, pow_succ']
+      | succ k =>
+          simp only [Nat.add_one_inj]
+          change a * wm n a b k.succ + b * wm n a b k =
+            ((n + 1).choose k.succ : ℚ) * b ^ k.succ * a ^ (n + 1 - k.succ)
+          rw [ih, ih, Nat.choose_succ_succ, Nat.cast_add]
+          simp only [Nat.succ_eq_add_one, Nat.add_sub_add_right, pow_succ]
+          by_cases hk : k + 1 ≤ n
+          · have hexp : n - k = (n - (k + 1)) + 1 := by omega
+            rw [hexp, pow_succ]
+            ring
+          · have hz : n.choose (k + 1) = 0 := Nat.choose_eq_zero_of_lt (by omega)
+            simp only [hz, Nat.cast_zero, zero_mul, mul_zero, add_zero, zero_add]
+            ring
+
+lemma randomRestrictionMass_fixedCount (n : ℕ) (p : ℚ) (k : ℕ) :
+    (∑ r : Restriction n, if r.fixedCount = k then randomRestrictionMass p r else 0)
+      = (n.choose k : ℚ) * (1 - p) ^ k * p ^ (n - k) := by
+  let e : Restriction n ≃ (Fin n → Option Bool) :=
+    { toFun := Restriction.val
+      invFun := fun f => ⟨f⟩
+      left_inv := fun r => by cases r; rfl
+      right_inv := fun _ => rfl }
+  refine (Fintype.sum_equiv e
+    (fun r => if r.fixedCount = k then randomRestrictionMass p r else 0)
+    (fun f => if wc f = k then wt p (1-p) f else 0) ?_).trans (wm_binomial n p (1-p) k)
+  intro r
+  have h_count : wc (e r) = r.fixedCount := by
+    exact Finset.sum_boole (fun i => (r.val i).isSome) Finset.univ
+  have h_mass : wt p (1-p) (e r) = randomRestrictionMass p r := by
+    unfold wt randomRestrictionMass
+    apply Finset.prod_congr rfl
+    intro i _
+    change (if (r.val i).isSome then (1 - p) / 2 else p) = randomCoordinateMass p (r.val i)
+    cases r.val i <;> simp [randomCoordinateMass]
+  rw [h_count, h_mass]
+
+/-- The independent product measure witnesses the random-restriction laws. -/
+theorem isRandomRestriction_randomRestrictionMass {n : ℕ} {p : ℚ}
+    (hp0 : 0 ≤ p) (hp1 : p ≤ 1) : IsRandomRestriction n p (randomRestrictionMass p) where
+  nonneg := randomRestrictionMass_nonneg hp0 hp1
+  sum_one := randomRestrictionMass_sum p
+  fixedCount_law := randomRestrictionMass_fixedCount n p
 
 namespace BoolGate
 
@@ -189,7 +327,7 @@ expected depth, and the union bound over the `d` levels yields a depth bound
 independent of `n`). Stated, not proven (Pass 3).
 
 The `p < 1` conjunct matters: it excludes the degenerate `p = 1` distribution
-(which fixes every variable, making the conclusion vacuous), so the statement
+(which leaves every variable free), so the statement
 is not trivially satisfiable. -/
 def SwitchingLemmaExists : Prop :=
   ∀ d : Nat, ∃ p : ℚ, 0 < p ∧ p < 1 ∧ SwitchingLemmaStatement d p
