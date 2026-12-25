@@ -14,7 +14,7 @@ lean_lib «PleaNP» where
   depends on this lib) links it. -/
 lean_lib tests where
   roots := #[`tests.OracleV5, `tests.BarrierCalculusFuneq,
-    `tests.LowerBoundCompilerGuards]
+    `tests.LowerBoundCompilerGuards, `tests.BooleanCubeInterpolation]
 
 lean_exe test where
   root := `tests.Basic
