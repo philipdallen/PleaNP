@@ -1,5 +1,10 @@
 # PleaNP
 
+> A Lean 4 / Mathlib barrier project directed by a non-mathematician — agents draft, the kernel decides, on the same controls as Maith.
+
+_Context: a checker (Lean 4) in Phil Allen's AI-first program — see the [profile evidence index](https://github.com/philipdallen/philipdallen); sibling checker [Maith](https://github.com/philipdallen/Maith)._
+
+
 A Lean 4 / Mathlib project building machine-checked infrastructure for the **barrier landscape** of computational complexity theory — the meta-theorems showing which classes of proof techniques *provably cannot* resolve the P vs NP problem — together with the surrounding circuit complexity and proof-complexity infrastructure those barriers require.
 
 > "Plea" — because this is the road we're building toward P vs NP, not the claim we've reached it.
